@@ -1,17 +1,24 @@
-import { IsBoolean, IsEnum, IsNumber, IsOptional, IsPositive } from "class-validator";
-import { OrderStatus, OrderStatusList } from "../enum/order.enum";
+import { IsArray, IsNumber, IsPositive, ValidateNested, ArrayMinSize } from "class-validator";
+import { Type } from "class-transformer";
+
+export class OrderItemDto {
+    @IsNumber()
+    @IsPositive()
+    productId: number;
+
+    @IsNumber()
+    @IsPositive()
+    quantity: number;
+
+    @IsNumber()
+    @IsPositive()
+    price: number;
+}
 
 export class CreateOrderDto {
-    @IsNumber()
-    @IsPositive()
-    totalAmount: number;
-    @IsNumber()
-    @IsPositive()
-    totalItems: number;
-    @IsEnum(OrderStatusList, { message: 'Invalid status' })
-    @IsOptional()
-    status: OrderStatus = OrderStatus.PENDING;
-    @IsBoolean()
-    @IsOptional()
-    paid: boolean = false;
+    @IsArray()
+    @ArrayMinSize(1)
+    @ValidateNested({ each: true })
+    @Type(() => OrderItemDto)
+    items: OrderItemDto[];
 }
