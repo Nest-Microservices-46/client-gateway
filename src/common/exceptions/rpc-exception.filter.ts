@@ -21,6 +21,13 @@ export class ExceptionFilter implements ExceptionFilter {
         // Extraemos el detalle del error que mandó originalmente el microservicio
         const message = exception.getError();
 
+        if (message.toString().includes('Empty response')) {
+            return response.status(500).json({
+                status: 500,
+                message: `Bad request from client ${message.toString()}`
+            });
+        }
+
         if (typeof message === 'object' && message !== null && 'status' in message && 'message' in message) {
             const status = isNaN(+ (message as any).status) ? 400 : + (message as any).status;
             return response.status(status).json(message);
