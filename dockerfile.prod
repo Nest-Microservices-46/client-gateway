@@ -1,0 +1,53 @@
+# Imagen de producción del gateway. Multi-stage: se compila con todas las
+# dependencias y la imagen final se queda sólo con dist/ y las de producción.
+#
+# OJO: client-gateway NO tiene Prisma. Nada de `npx prisma generate` ni de instalar
+# openssl acá — un `prisma generate` sin prisma/schema.prisma falla el build.
+# Misma base que el dockerfile de desarrollo, y pnpm por corepack como allá.
+
+# ---------- deps: node_modules completo, cacheado aparte del código ----------
+FROM node:21-alpine3.19 AS deps
+
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
+
+WORKDIR /usr/src/app
+
+# Sólo los manifiestos: mientras no cambien, esta capa sale de cache aunque
+# cambie el código.
+COPY package.json pnpm-lock.yaml ./
+
+RUN pnpm install --frozen-lockfile
+
+# ---------- build: compila y descarta las devDependencies ----------
+FROM node:21-alpine3.19 AS build
+
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
+
+WORKDIR /usr/src/app
+
+COPY --from=deps /usr/src/app/node_modules ./node_modules
+COPY . .
+
+RUN pnpm build
+
+# Deja node_modules con las deps de producción solamente, para copiarlo tal cual
+# a la etapa final.
+RUN pnpm prune --prod
+
+# ---------- runtime: sin pnpm, sin fuentes, sin devDependencies ----------
+FROM node:21-alpine3.19
+
+WORKDIR /usr/src/app
+
+ENV NODE_ENV=production
+
+COPY --from=build /usr/src/app/node_modules ./node_modules
+COPY --from=build /usr/src/app/dist ./dist
+COPY package.json ./
+
+EXPOSE 3001
+
+# Producción arranca el compilado directo: sin nest, sin watcher, sin `npm run`.
+CMD ["node", "dist/main.js"]
